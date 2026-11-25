@@ -19,8 +19,11 @@ export const GET = withRole('owner')(async (req: NextRequest, ctx: AuthContext) 
     const customerId = url.searchParams.get('customerId') || undefined;
     const search = url.searchParams.get('search') || undefined;
     const status = url.searchParams.get('status') || undefined;
+    const paymentMode = url.searchParams.get('paymentMode') || undefined;
+    const startDate = url.searchParams.get('startDate') || undefined;
+    const endDate = url.searchParams.get('endDate') || undefined;
     const page = Number(url.searchParams.get('page')) || 1;
-    const limit = Number(url.searchParams.get('limit')) || 20;
+    const limit = Number(url.searchParams.get('limit')) || 100;
 
     // Find the owner's tenant
     const tenant = await Tenant.findOne({ owner: ctx.user._id });
@@ -39,6 +42,9 @@ export const GET = withRole('owner')(async (req: NextRequest, ctx: AuthContext) 
       customerId,
       search,
       branchId,
+      paymentMode,
+      startDate,
+      endDate,
     });
 
     return sendPaginated('Orders fetched', result.orders, {

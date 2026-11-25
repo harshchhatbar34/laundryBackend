@@ -7,6 +7,8 @@ const serviceSchema = new Schema<IService>(
     name: { type: String, required: true, trim: true },
     description: { type: String, trim: true, default: '' },
     icon: { type: String, default: '👕' },
+    imageUrl: { type: String, default: '' },
+    image: { type: String, default: '' },
     price: { type: Number, default: 0 },
     discount: { type: Number, default: 0, min: 0 },
     items: [

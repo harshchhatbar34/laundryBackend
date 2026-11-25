@@ -4,7 +4,9 @@ import Material from '../service/material.model';
 import Item from '../service/item.model';
 import Coupon from '../coupon/coupon.model';
 import Address from '../user/address.model';
+import User from '../user/user.model';
 import Tenant from '../tenant/tenant.model';
+import { creditWallet, debitWallet } from '../wallet/wallet.service';
 import { createNotification } from '../notification/notification.service';
 import mongoose, { type Types } from 'mongoose';
 import type { OrderStatus } from '@/types';
@@ -52,7 +54,8 @@ const mapStatusFilter = (status?: string): any => {
 
 const calculatePricing = async (
   items: { material?: string; item: string; service: string; quantity: number }[],
-  couponCode?: string
+  couponCode?: string,
+  customerId?: Types.ObjectId | string
 ) => {
   let subtotal = 0;
   const processedItems = [];
@@ -119,6 +122,19 @@ const calculatePricing = async (
         { statusCode: 400 }
       );
     }
+    if (couponDoc.category === 'welcome' && customerId) {
+      const pastOrders = await Order.countDocuments({
+        customer: customerId,
+        status: { $in: ['completed', 'delivered'] },
+      });
+      const allowed = couponDoc.applicableFirstOrders || 1;
+      if (pastOrders >= allowed) {
+        throw Object.assign(
+          new Error(`This welcome offer is only valid for your first ${allowed} order(s)`),
+          { statusCode: 400 }
+        );
+      }
+    }
     if (couponDoc.maxUsage !== null && couponDoc.usageCount >= couponDoc.maxUsage) {
       throw Object.assign(new Error('Coupon usage limit reached'), { statusCode: 400 });
     }
@@ -150,14 +166,26 @@ export const createOrder = async (
     couponCode?: string;
     paymentMethod?: 'cash' | 'upi';
     notes?: string;
+    useWallet?: boolean;
   }
 ) => {
-  const { branchId, items, addressId, scheduledPickup, couponCode, paymentMethod, notes } = body;
+  const { branchId, items, addressId, scheduledPickup, couponCode, paymentMethod, notes, useWallet } = body;
 
   const address = await Address.findOne({ _id: addressId, user: customerId });
   if (!address) throw Object.assign(new Error('Address not found'), { statusCode: 404 });
 
-  const { subtotal, discount, total, couponDoc, processedItems } = await calculatePricing(items, couponCode);
+  const { subtotal, discount, total, couponDoc, processedItems } = await calculatePricing(items, couponCode, customerId);
+
+  let walletDiscount = 0;
+  let finalTotal = total;
+
+  if (useWallet) {
+    const customer = await User.findById(customerId);
+    if (customer && (customer.walletBalance || 0) > 0) {
+      walletDiscount = Math.min(customer.walletBalance || 0, total);
+      finalTotal = Math.max(0, total - walletDiscount);
+    }
+  }
 
   const order = await Order.create({
     tenant: tenantId,
@@ -167,12 +195,19 @@ export const createOrder = async (
     address: addressId,
     scheduledPickup: { date: new Date(scheduledPickup.date), slot: scheduledPickup.slot },
     coupon: couponDoc?._id ?? null,
-    pricing: { subtotal, discount, total },
+    pricing: { subtotal, discount, walletDiscount, total: finalTotal },
     paymentMethod: paymentMethod ?? 'cash',
     notes: notes ?? '',
     timeline: [{ status: 'pending', note: 'Order placed by customer', updatedBy: customerId }],
     pendingAt: new Date(),
   });
+
+  if (walletDiscount > 0) {
+    await debitWallet(customerId, walletDiscount, 'order_payment', {
+      order: order._id,
+      description: `Applied ₹${walletDiscount} wallet credit to order #${order.orderNumber}`,
+    });
+  }
 
   if (couponDoc) {
     couponDoc.usageCount += 1;
@@ -196,6 +231,30 @@ export const createOrder = async (
       type: 'order',
       refId: order._id as Types.ObjectId,
     });
+  }
+
+  // Referral Order Commission (1% to referrer)
+  try {
+    const customerDoc = await User.findById(customerId);
+    if (customerDoc && customerDoc.referredBy && finalTotal > 0) {
+      const commissionPercent = tenantDoc?.referralOrderCommissionPercent != null ? tenantDoc.referralOrderCommissionPercent : 1;
+      if (commissionPercent > 0) {
+        const commissionAmount = Math.max(1, Math.round((finalTotal * commissionPercent) / 100));
+        await creditWallet(customerDoc.referredBy, commissionAmount, 'referral_order_commission', {
+          fromUser: customerId,
+          order: order._id,
+          description: `Received ${commissionPercent}% referral cashback (₹${commissionAmount}) from ${customerDoc.name}'s order #${order.orderNumber}`,
+        });
+        await createNotification(customerDoc.referredBy, {
+          title: '💰 Referral Cashback Received!',
+          body: `You received ₹${commissionAmount} (${commissionPercent}% cashback) from ${customerDoc.name}'s order #${order.orderNumber}!`,
+          type: 'order',
+          refId: order._id as Types.ObjectId,
+        });
+      }
+    }
+  } catch (err) {
+    console.error('[REFERRAL_ORDER_COMMISSION] Failed to credit commission:', err);
   }
 
   return order.populate(['address', 'items.material', 'items.item', 'items.service']);
@@ -329,7 +388,27 @@ export const rescheduleDelivery = async (
 // ─── Owner: Get Tenant Orders (General orders lookup for owner) ────────────────
 export const getTenantOrders = async (
   tenantId: string,
-  { page = 1, limit = 20, status, customerId, search, branchId }: { page?: number; limit?: number; status?: string; customerId?: string; search?: string; branchId?: string }
+  {
+    page = 1,
+    limit = 20,
+    status,
+    customerId,
+    search,
+    branchId,
+    paymentMode,
+    startDate,
+    endDate,
+  }: {
+    page?: number;
+    limit?: number;
+    status?: string;
+    customerId?: string;
+    search?: string;
+    branchId?: string;
+    paymentMode?: string;
+    startDate?: string;
+    endDate?: string;
+  }
 ) => {
   const query: Record<string, any> = { tenant: tenantId };
   const statusQuery = mapStatusFilter(status);
@@ -337,7 +416,21 @@ export const getTenantOrders = async (
     query.status = statusQuery;
   }
   if (customerId) query.customer = customerId;
-  if (branchId) query.branch = branchId;
+  if (branchId && branchId !== 'all') query.branch = branchId;
+  if (paymentMode && paymentMode !== 'all') {
+    query.paymentMethod = paymentMode;
+  }
+  if (startDate || endDate) {
+    query.createdAt = {};
+    if (startDate) {
+      query.createdAt.$gte = new Date(startDate);
+    }
+    if (endDate) {
+      const end = new Date(endDate);
+      end.setHours(23, 59, 59, 999);
+      query.createdAt.$lte = end;
+    }
+  }
   if (search) {
     const escaped = search.replace(/[-\/\\^$*+?.()|[\]{}]/g, '\\$&');
     const regex = new RegExp(escaped, 'i');
@@ -347,10 +440,10 @@ export const getTenantOrders = async (
 
   const [orders, total] = await Promise.all([
     Order.find(query)
-      .populate('customer', 'name email')
+      .populate('customer', 'name email mobileNumber')
       .populate('items.material items.item items.service')
       .populate('address')
-      .populate('branch', 'name city')
+      .populate('branch', 'name city phone')
       .sort({ createdAt: -1 })
       .skip(skip)
       .limit(limit),

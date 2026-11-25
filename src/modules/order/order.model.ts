@@ -70,6 +70,7 @@ const orderSchema = new Schema<IOrder>(
     pricing: {
       subtotal: { type: Number, default: 0 },
       discount: { type: Number, default: 0 },
+      walletDiscount: { type: Number, default: 0 },
       total: { type: Number, default: 0 },
     },
     // true after helper updates item count at pickup — customer is notified

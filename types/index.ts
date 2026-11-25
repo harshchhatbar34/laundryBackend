@@ -61,6 +61,7 @@ export interface IUser extends Document {
   isEmailVerified: boolean;   // true once OTP is verified
   referralCode?: string;      // unique 6-character alphanumeric code
   referredBy?: Types.ObjectId | null; // User who referred this account
+  walletBalance?: number;     // available wallet credit (₹)
   createdAt: Date;
   updatedAt: Date;
 }
@@ -99,9 +100,24 @@ export interface ITenant extends Document {
   paymentMode: PaymentMethod;// cash or upi
   subscription: SubscriptionType; // monthly, yearly, onetime
   upiId?: string;            // owner's UPI ID for receiving customer payments
+  referralRewardAmount?: number;           // ₹ credited to referrer on friend signup (default: 50)
+  referralOrderCommissionPercent?: number;// % credited to referrer on friend orders (default: 1)
+  closingNotice?: IClosingNotice;
   isActive: boolean;
   createdAt: Date;
   updatedAt: Date;
+}
+
+export interface IClosingNotice {
+  title?: string;
+  description?: string;
+  fromDate?: string;
+  toDate?: string;
+  branchId?: string;
+  branchName?: string;
+  imageUrl?: string;
+  isActive?: boolean;
+  updatedAt?: Date;
 }
 
 // ─── Branch ──────────────────────────────────────────────────────────────────
@@ -113,6 +129,8 @@ export interface IBranch extends Document {
   addressLine: string;
   landmark?: string;
   city: string;
+  state?: string;
+  pincode?: string;
   phone: string;
   location: {
     type: 'Point';
@@ -136,6 +154,8 @@ export interface IService extends Document {
   name: string;            // e.g. "Wash", "Dry Clean", "Iron"
   description: string;
   icon: string;            // emoji or icon key
+  imageUrl?: string;       // S3 hosted service image URL
+  image?: string;
   price: number;
   discount?: number;
   items?: IServiceItemConfig[];
@@ -167,18 +187,30 @@ export interface IItem extends Document {
   isAllBranches?: boolean;
 }
 
-// ─── Coupon ──────────────────────────────────────────────────────────────────
+// ─── Coupon / Offer ─────────────────────────────────────────────────────────
+export type OfferCategory = 'welcome' | 'cart' | 'product';
+
 export interface ICoupon extends Document {
   _id: Types.ObjectId;
+  tenant?: Types.ObjectId;
   code: string;
+  title?: string;
+  description?: string;
+  category: OfferCategory;
   type: 'percentage' | 'flat';
   value: number;
   maxDiscount: number | null;
   minOrderAmount: number;
+  applicableFirstOrders?: number; // for welcome offers
+  serviceId?: Types.ObjectId | null; // for product offers
+  serviceName?: string | null;
+  imageUrl?: string | null; // for cart discount banner
   maxUsage: number | null;
   usageCount: number;
   isActive: boolean;
   expiresAt: Date | null;
+  createdAt: Date;
+  updatedAt: Date;
 }
 
 // ─── Order Item ───────────────────────────────────────────────────────────────
@@ -236,6 +268,7 @@ export interface IOrder extends Document {
   pricing: {
     subtotal: number;
     discount: number;
+    walletDiscount?: number;
     total: number;
   };
   billUpdated: boolean;             // true after helper updates bill at pickup
@@ -317,6 +350,28 @@ export interface IPaymentRecord extends Document {
   paymentMethod: 'cash' | 'upi';
   notes?: string;
   recordedBy: Types.ObjectId;
+  createdAt: Date;
+  updatedAt: Date;
+}
+
+// ─── Wallet Transaction ───────────────────────────────────────────────────────
+export type WalletTransactionType = 'credit' | 'debit';
+export type WalletTransactionReason =
+  | 'referral_signup'
+  | 'referral_order_commission'
+  | 'order_payment'
+  | 'admin_adjustment';
+
+export interface IWalletTransaction extends Document {
+  _id: Types.ObjectId;
+  user: Types.ObjectId;
+  type: WalletTransactionType;
+  amount: number;
+  reason: WalletTransactionReason;
+  fromUser?: Types.ObjectId | null;
+  order?: Types.ObjectId | null;
+  description: string;
+  balanceAfter: number;
   createdAt: Date;
   updatedAt: Date;
 }

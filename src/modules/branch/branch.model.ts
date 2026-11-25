@@ -9,6 +9,8 @@ const branchSchema = new Schema<IBranch>(
     addressLine: { type: String, required: true, trim: true },
     landmark: { type: String, trim: true },
     city: { type: String, required: true, trim: true },
+    state: { type: String, trim: true },
+    pincode: { type: String, trim: true },
     phone: { type: String, required: true, trim: true },
     location: {
       type: { type: String, enum: ['Point'], default: 'Point' },

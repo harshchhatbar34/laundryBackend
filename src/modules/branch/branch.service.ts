@@ -44,7 +44,10 @@ export const createBranch = async (
   data: {
     name: string;
     addressLine: string;
+    landmark?: string;
     city: string;
+    state?: string;
+    pincode?: string;
     phone: string;
     location: { coordinates: [number, number] };
   }
@@ -77,6 +80,8 @@ export const updateBranch = async (
     addressLine: string; 
     landmark: string;
     city: string; 
+    state: string;
+    pincode: string;
     phone: string;
     location: { coordinates: [number, number] };
   }>

@@ -17,6 +17,8 @@ export const GET = withRole('owner')(async (_req: NextRequest, ctx: AuthContext)
       upiId: tenant.upiId ?? null,
       city: tenant.city ?? null,
       state: tenant.state ?? null,
+      referralRewardAmount: tenant.referralRewardAmount ?? 50,
+      referralOrderCommissionPercent: tenant.referralOrderCommissionPercent ?? 1,
     });
   } catch (err: unknown) {
     const e = err as { message?: string; statusCode?: number };
@@ -40,6 +42,12 @@ export const PATCH = withRole('owner')(async (req: NextRequest, ctx: AuthContext
     }
     if (typeof body.city === 'string') allowedFields.city = body.city.trim() || null;
     if (typeof body.state === 'string') allowedFields.state = body.state.trim() || null;
+    if (typeof body.referralRewardAmount === 'number' && body.referralRewardAmount >= 0) {
+      allowedFields.referralRewardAmount = body.referralRewardAmount;
+    }
+    if (typeof body.referralOrderCommissionPercent === 'number' && body.referralOrderCommissionPercent >= 0) {
+      allowedFields.referralOrderCommissionPercent = body.referralOrderCommissionPercent;
+    }
 
     if (Object.keys(allowedFields).length === 0) {
       return sendError(400, 'No valid fields to update');
@@ -57,6 +65,8 @@ export const PATCH = withRole('owner')(async (req: NextRequest, ctx: AuthContext
       upiId: tenant.upiId ?? null,
       city: tenant.city ?? null,
       state: tenant.state ?? null,
+      referralRewardAmount: tenant.referralRewardAmount ?? 50,
+      referralOrderCommissionPercent: tenant.referralOrderCommissionPercent ?? 1,
     });
   } catch (err: unknown) {
     const e = err as { message?: string; statusCode?: number };

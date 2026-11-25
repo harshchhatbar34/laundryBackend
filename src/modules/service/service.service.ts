@@ -2,6 +2,7 @@ import mongoose, { Types } from 'mongoose';
 import Service from './service.model';
 import Material from './material.model';
 import Item from './item.model';
+import { uploadBase64ToS3 } from '@/src/lib/s3';
 
 // ─── Services ────────────────────────────────────────────────────────────────
 
@@ -35,6 +36,8 @@ export const createService = async (
     name: string; 
     description?: string; 
     icon?: string; 
+    imageUrl?: string;
+    image?: string;
     price?: number; 
     discount?: number;
     items?: { item: string; price: number }[];
@@ -50,8 +53,16 @@ export const createService = async (
     const list = await Branch.find({ tenant: tenantId }, '_id');
     branchIds = list.map((b: any) => b._id.toString());
   }
+
+  let finalImageUrl = data.imageUrl || data.image || '';
+  if (finalImageUrl && (finalImageUrl.startsWith('data:') || finalImageUrl.length > 500)) {
+    finalImageUrl = await uploadBase64ToS3(finalImageUrl, 'services');
+  }
+
   return Service.create({
     ...data,
+    imageUrl: finalImageUrl,
+    image: finalImageUrl,
     tenant: tenantId,
     isAllBranches: isAll,
     branches: branchIds,
@@ -65,6 +76,8 @@ export const updateService = async (
     name: string; 
     description: string; 
     icon: string; 
+    imageUrl: string;
+    image: string;
     price: number; 
     discount: number;
     items: { item: string; price: number }[];
@@ -80,6 +93,14 @@ export const updateService = async (
     const list = await Branch.find({ tenant: tenantId }, '_id');
     updates.branches = list.map((b: any) => b._id.toString());
   }
+
+  const rawImage = updates.imageUrl || updates.image;
+  if (rawImage && (rawImage.startsWith('data:') || rawImage.length > 500)) {
+    const uploadedUrl = await uploadBase64ToS3(rawImage, 'services');
+    updates.imageUrl = uploadedUrl;
+    updates.image = uploadedUrl;
+  }
+
   const svc = await Service.findOneAndUpdate({ _id: id, tenant: tenantId }, { $set: updates }, { new: true, runValidators: true }).populate('items.item');
   if (!svc) throw Object.assign(new Error('Service not found'), { statusCode: 404 });
   return svc;

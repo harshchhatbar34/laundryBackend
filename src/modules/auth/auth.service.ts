@@ -6,6 +6,8 @@ import Tenant from '../tenant/tenant.model';
 import { generateReferralCode } from '../user/user.service';
 import type { UserRole } from '@/types';
 import { sendWelcomeEmail, sendPasswordResetEmail, sendOtpEmail } from '../../lib/email';
+import { creditWallet } from '../wallet/wallet.service';
+import { createNotification } from '../notification/notification.service';
 import { logger } from '@/lib/logger';
 
 const generateToken = (userId: string, role: UserRole) => {
@@ -175,6 +177,27 @@ export const verifyOtpService = async (userId: string, otp: string) => {
     }
   } catch (err) {
     logger.error(`[AUTH_OTP] ❌ Welcome email FAILED → to=${user.email}`, err);
+  }
+
+  // Referral Reward on verified signup
+  if (user.referredBy) {
+    try {
+      const reward = tenant?.referralRewardAmount != null ? tenant.referralRewardAmount : 50;
+      if (reward > 0) {
+        await creditWallet(user.referredBy, reward, 'referral_signup', {
+          fromUser: user._id,
+          description: `Referral reward of ₹${reward} for inviting ${user.name}`,
+        });
+        await createNotification(user.referredBy, {
+          title: '🎁 Referral Bonus Received!',
+          body: `You received ₹${reward} wallet credit because ${user.name} joined using your referral code!`,
+          type: 'system',
+        });
+        logger.info(`[REFERRAL_SIGNUP] 🎁 Credited ₹${reward} to referrer ${user.referredBy} from new user ${user._id}`);
+      }
+    } catch (refErr) {
+      logger.error('[REFERRAL_SIGNUP] ❌ Failed to credit referrer:', refErr);
+    }
   }
 
   const token = generateToken(String(user._id), 'customer');
