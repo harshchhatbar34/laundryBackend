@@ -51,9 +51,29 @@ export const GET = withAuth(async (req: NextRequest, ctx: AuthContext) => {
       },
     }).populate('owner', 'name email');
 
+    let tenantInfo = null;
+    const resolvedTenantId = tenantId || branches[0]?.tenant;
+    if (resolvedTenantId) {
+      const tenantDoc = await Tenant.findById(resolvedTenantId).select(
+        'laundryName tenantCode upiId deliveryEnabled deliveryRanges'
+      );
+      if (tenantDoc) {
+        tenantInfo = {
+          laundryName: tenantDoc.laundryName,
+          tenantCode: tenantDoc.tenantCode,
+          upiId: tenantDoc.upiId ?? null,
+          deliveryEnabled: Boolean(
+            tenantDoc.deliveryEnabled && (tenantDoc.deliveryRanges?.length ?? 0) > 0
+          ),
+          deliveryRanges: tenantDoc.deliveryRanges ?? [],
+        };
+      }
+    }
+
     return sendSuccess(200, 'Branches resolved', {
       branch: branches[0] || null,
       branches: branches,
+      tenant: tenantInfo,
     });
   } catch (err: unknown) {
     const e = err as { message?: string; statusCode?: number };

@@ -9,7 +9,7 @@ import {
   GitBranch, IndianRupee, Calendar, ShieldCheck, ShieldOff, QrCode, X, CreditCard, History, Pencil,
 } from 'lucide-react';
 import Link from 'next/link';
-import { useState } from 'react';
+import { useState, use } from 'react';
 import { ConfirmDialog } from '@/components/admin/ui/ConfirmDialog';
 import { OwnerFormSheet } from '@/components/admin/owners/OwnerFormSheet';
 
@@ -22,8 +22,8 @@ function InfoRow({ label, value }: { label: string; value?: string | number | nu
   );
 }
 
-export default function OwnerDetailPage({ params }: { params: { id: string } }) {
-  const { id } = params;
+export default function OwnerDetailPage({ params }: { params: Promise<{ id: string }> }) {
+  const { id } = use(params);
   const { data: owner, isLoading, isError } = useOwner(id);
   const toggleOwner = useToggleOwner();
   const [confirmToggle, setConfirmToggle] = useState(false);

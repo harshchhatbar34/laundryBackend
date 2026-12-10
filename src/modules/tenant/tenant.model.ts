@@ -32,6 +32,18 @@ const tenantSchema = new Schema<ITenant>(
     upiId: { type: String, trim: true, default: null }, // owner's UPI ID for customer payments
     referralRewardAmount: { type: Number, default: 50 }, // Flat ₹ credit on friend signup
     referralOrderCommissionPercent: { type: Number, default: 1 }, // % commission on friend order
+    deliveryEnabled: { type: Boolean, default: false },
+    deliveryRanges: {
+      type: [
+        {
+          fromKm: { type: Number, required: true, min: 0 },
+          toKm: { type: Number, required: true, min: 0 },
+          price: { type: Number, required: true, min: 0 },
+          minOrderAmount: { type: Number, default: 0, min: 0 },
+        },
+      ],
+      default: [],
+    },
     subscription: {
       type: String,
       enum: ['monthly', 'yearly', 'onetime'],

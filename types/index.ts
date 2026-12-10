@@ -85,6 +85,13 @@ export interface IAddress extends Document {
   isDefault: boolean;
 }
 
+export interface IDeliveryRange {
+  fromKm: number;
+  toKm: number;
+  price: number;
+  minOrderAmount: number;
+}
+
 // ─── Tenant ──────────────────────────────────────────────────────────────────
 export interface ITenant extends Document {
   _id: Types.ObjectId;
@@ -102,6 +109,8 @@ export interface ITenant extends Document {
   upiId?: string;            // owner's UPI ID for receiving customer payments
   referralRewardAmount?: number;           // ₹ credited to referrer on friend signup (default: 50)
   referralOrderCommissionPercent?: number;// % credited to referrer on friend orders (default: 1)
+  deliveryEnabled?: boolean;
+  deliveryRanges?: IDeliveryRange[];
   closingNotice?: IClosingNotice;
   isActive: boolean;
   createdAt: Date;
@@ -265,10 +274,12 @@ export interface IOrder extends Document {
   failedDeliveryAt?: Date;
   // ─────────────────────────────────────────────────────────────────────────
   coupon: Types.ObjectId | null;
+  deliveryDistanceKm?: number | null;
   pricing: {
     subtotal: number;
     discount: number;
     walletDiscount?: number;
+    deliveryFee?: number;
     total: number;
   };
   billUpdated: boolean;             // true after helper updates bill at pickup

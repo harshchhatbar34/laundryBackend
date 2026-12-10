@@ -6,6 +6,8 @@ import Coupon from '../coupon/coupon.model';
 import Address from '../user/address.model';
 import User from '../user/user.model';
 import Tenant from '../tenant/tenant.model';
+import Branch from '../branch/branch.model';
+import { calculateDeliveryCharge, haversineKm } from '@/lib/delivery';
 import { creditWallet, debitWallet } from '../wallet/wallet.service';
 import { createNotification } from '../notification/notification.service';
 import mongoose, { type Types } from 'mongoose';
@@ -176,14 +178,43 @@ export const createOrder = async (
 
   const { subtotal, discount, total, couponDoc, processedItems } = await calculatePricing(items, couponCode, customerId);
 
+  const tenantDoc = await Tenant.findById(tenantId);
+  let deliveryFee = 0;
+  let deliveryDistanceKm: number | null = null;
+
+  if (tenantDoc?.deliveryEnabled && (tenantDoc.deliveryRanges?.length ?? 0) > 0) {
+    const branchDoc = await Branch.findById(branchId);
+    const branchCoords = branchDoc?.location?.coordinates; // [lng, lat]
+    const addrCoords = address.location?.coordinates; // [lng, lat]
+
+    if (!branchCoords || branchCoords.length < 2 || !addrCoords || addrCoords.length < 2) {
+      throw Object.assign(new Error('Unable to determine delivery distance for your location.'), { statusCode: 400 });
+    }
+
+    const distanceKm = haversineKm(branchCoords[1], branchCoords[0], addrCoords[1], addrCoords[0]);
+    const calc = calculateDeliveryCharge(distanceKm, subtotal, tenantDoc.deliveryRanges);
+    if (!calc.deliverable) {
+      const maxKm = Math.max(...tenantDoc.deliveryRanges!.map((r: { toKm: number }) => r.toKm));
+      throw Object.assign(
+        new Error(
+          `Your location (${distanceKm.toFixed(1)} km) is outside this branch's delivery range (up to ${maxKm} km).`
+        ),
+        { statusCode: 400 }
+      );
+    }
+    deliveryFee = calc.deliveryFee;
+    deliveryDistanceKm = calc.distanceKm;
+  }
+
   let walletDiscount = 0;
-  let finalTotal = total;
+  const totalWithDelivery = total + deliveryFee;
+  let finalTotal = totalWithDelivery;
 
   if (useWallet) {
     const customer = await User.findById(customerId);
     if (customer && (customer.walletBalance || 0) > 0) {
-      walletDiscount = Math.min(customer.walletBalance || 0, total);
-      finalTotal = Math.max(0, total - walletDiscount);
+      walletDiscount = Math.min(customer.walletBalance || 0, totalWithDelivery);
+      finalTotal = Math.max(0, totalWithDelivery - walletDiscount);
     }
   }
 
@@ -195,7 +226,8 @@ export const createOrder = async (
     address: addressId,
     scheduledPickup: { date: new Date(scheduledPickup.date), slot: scheduledPickup.slot },
     coupon: couponDoc?._id ?? null,
-    pricing: { subtotal, discount, walletDiscount, total: finalTotal },
+    deliveryDistanceKm,
+    pricing: { subtotal, discount, walletDiscount, deliveryFee, total: finalTotal },
     paymentMethod: paymentMethod ?? 'cash',
     notes: notes ?? '',
     timeline: [{ status: 'pending', note: 'Order placed by customer', updatedBy: customerId }],
@@ -223,7 +255,6 @@ export const createOrder = async (
   });
 
   // Notify Owner
-  const tenantDoc = await Tenant.findById(tenantId);
   if (tenantDoc && tenantDoc.owner) {
     await createNotification(tenantDoc.owner, {
       title: '📦 New Order Received!',
@@ -662,8 +693,18 @@ export const helperUpdateBill = async (
   // Recalculate pricing based on actual items
   const { subtotal, discount, total, processedItems } = await calculatePricing(items);
 
+  const existingDeliveryFee = order.pricing?.deliveryFee ?? 0;
+  const existingWalletDiscount = order.pricing?.walletDiscount ?? 0;
+  const updatedTotal = Math.max(0, total + existingDeliveryFee - existingWalletDiscount);
+
   order.items = processedItems as typeof order.items;
-  order.pricing = { subtotal, discount, total };
+  order.pricing = {
+    subtotal,
+    discount,
+    walletDiscount: existingWalletDiscount,
+    deliveryFee: existingDeliveryFee,
+    total: updatedTotal,
+  };
   order.billUpdated = true;
   order.billConfirmed = false; // reset confirmation when bill is modified
   await order.save();
@@ -671,7 +712,7 @@ export const helperUpdateBill = async (
   // CRITICAL: Notify customer about updated bill
   await createNotification(order.customer, {
     title: '📋 Order Bill Updated - Action Required',
-    body: `The items or bill for your order ${order.orderNumber} have been updated to ₹${total} by the shop. Please review and confirm.`,
+    body: `The items or bill for your order ${order.orderNumber} have been updated to ₹${updatedTotal} by the shop. Please review and confirm.`,
     type: 'order',
     refId: order._id as Types.ObjectId,
   });

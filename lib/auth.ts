@@ -3,6 +3,9 @@ import { sendError } from './apiResponse';
 import type { UserRole, AuthContext } from '@/types';
 import mongoose from 'mongoose';
 
+// Next.js 15 route context where params is Promise<any>
+export type NextRouteContext = { params?: Promise<Record<string, string | string[] | undefined>> };
+
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type RouteHandler<Ctx extends AuthContext = AuthContext> = (req: NextRequest, ctx: Ctx) => Promise<NextResponse<any>>;
 
@@ -26,9 +29,10 @@ function getUserFromHeaders(req: NextRequest): { _id: mongoose.Types.ObjectId; r
 /**
  * withAuth — wraps a route handler, injecting ctx.user from middleware headers.
  * Middleware already verifies JWT; this just extracts user info and injects it.
+ * Automatically resolves Next.js 15 async route params so handlers can access ctx.params synchronously.
  */
 export function withAuth<Ctx extends AuthContext = AuthContext>(handler: RouteHandler<Ctx>) {
-  return async (req: NextRequest, ctx: Omit<Ctx, 'user'>) => {
+  return async (req: NextRequest, rawCtx: { params: Promise<any> }) => {
     const user = getUserFromHeaders(req);
 
     if (!user) {
@@ -36,7 +40,8 @@ export function withAuth<Ctx extends AuthContext = AuthContext>(handler: RouteHa
       return sendError(401, 'Unauthorized: No valid session');
     }
 
-    const authedCtx = { ...ctx, user } as Ctx;
+    const resolvedParams = rawCtx?.params instanceof Promise ? await rawCtx.params : rawCtx?.params;
+    const authedCtx = { ...(rawCtx || {}), params: resolvedParams, user } as unknown as Ctx;
 
     try {
       return await handler(req, authedCtx);

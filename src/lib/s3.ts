@@ -1,5 +1,5 @@
 import { S3Client, PutObjectCommand } from '@aws-sdk/client-s3';
-import { v4 as uuidv4 } from 'uuid';
+import { randomUUID } from 'crypto';
 
 const s3Client = new S3Client({
   region: process.env.AWS_REGION || 'ap-south-1',
@@ -38,7 +38,7 @@ export const uploadBase64ToS3 = async (base64Data: string, folder = 'documents')
       buffer = Buffer.from(base64Data, 'base64');
     }
 
-    const fileName = `${folder}/${uuidv4()}${extension ? `.${extension}` : ''}`;
+    const fileName = `${folder}/${randomUUID()}${extension ? `.${extension}` : ''}`;
     const bucketName = process.env.AWS_S3_BUCKET_NAME || 'laundry-bucket';
 
     const command = new PutObjectCommand({

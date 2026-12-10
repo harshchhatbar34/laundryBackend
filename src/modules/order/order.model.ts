@@ -67,10 +67,12 @@ const orderSchema = new Schema<IOrder>(
     failedDeliveryAt:   { type: Date, default: null },
     // ────────────────────────────────────────────────────────────────────────
     coupon: { type: Schema.Types.ObjectId, ref: 'Coupon', default: null },
+    deliveryDistanceKm: { type: Number, default: null },
     pricing: {
       subtotal: { type: Number, default: 0 },
       discount: { type: Number, default: 0 },
       walletDiscount: { type: Number, default: 0 },
+      deliveryFee: { type: Number, default: 0 },
       total: { type: Number, default: 0 },
     },
     // true after helper updates item count at pickup — customer is notified
@@ -90,6 +92,11 @@ const orderSchema = new Schema<IOrder>(
   },
   { timestamps: true }
 );
+
+orderSchema.index({ tenant: 1, createdAt: -1 });
+orderSchema.index({ tenant: 1, status: 1, createdAt: -1 });
+orderSchema.index({ branch: 1, status: 1 });
+orderSchema.index({ customer: 1, createdAt: -1 });
 
 // Auto-generate tenant-scoped order number.
 // Format: <4-char tenantCode prefix>-<4-digit per-tenant sequence>

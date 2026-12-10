@@ -3,6 +3,7 @@ import { connectDB } from '@/lib/db';
 import { sendSuccess, sendError } from '@/lib/apiResponse';
 import { withRole } from '@/lib/auth';
 import Tenant from '@/src/modules/tenant/tenant.model';
+import { validateDeliveryRanges } from '@/lib/delivery';
 import type { AuthContext } from '@/types';
 
 // GET /api/owner/profile — fetch owner's tenant profile
@@ -19,6 +20,8 @@ export const GET = withRole('owner')(async (_req: NextRequest, ctx: AuthContext)
       state: tenant.state ?? null,
       referralRewardAmount: tenant.referralRewardAmount ?? 50,
       referralOrderCommissionPercent: tenant.referralOrderCommissionPercent ?? 1,
+      deliveryEnabled: Boolean(tenant.deliveryEnabled),
+      deliveryRanges: tenant.deliveryRanges ?? [],
     });
   } catch (err: unknown) {
     const e = err as { message?: string; statusCode?: number };
@@ -48,6 +51,12 @@ export const PATCH = withRole('owner')(async (req: NextRequest, ctx: AuthContext
     if (typeof body.referralOrderCommissionPercent === 'number' && body.referralOrderCommissionPercent >= 0) {
       allowedFields.referralOrderCommissionPercent = body.referralOrderCommissionPercent;
     }
+    if (typeof body.deliveryEnabled === 'boolean') {
+      allowedFields.deliveryEnabled = body.deliveryEnabled;
+    }
+    if (body.deliveryRanges !== undefined) {
+      allowedFields.deliveryRanges = validateDeliveryRanges(body.deliveryRanges);
+    }
 
     if (Object.keys(allowedFields).length === 0) {
       return sendError(400, 'No valid fields to update');
@@ -67,6 +76,8 @@ export const PATCH = withRole('owner')(async (req: NextRequest, ctx: AuthContext
       state: tenant.state ?? null,
       referralRewardAmount: tenant.referralRewardAmount ?? 50,
       referralOrderCommissionPercent: tenant.referralOrderCommissionPercent ?? 1,
+      deliveryEnabled: Boolean(tenant.deliveryEnabled),
+      deliveryRanges: tenant.deliveryRanges ?? [],
     });
   } catch (err: unknown) {
     const e = err as { message?: string; statusCode?: number };
