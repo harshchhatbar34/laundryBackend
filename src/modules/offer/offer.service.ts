@@ -21,6 +21,8 @@ export interface CreateOfferInput {
   maxUsage?: number | null;
   expiresAt?: string | null;
   isActive?: boolean;
+  isBannerOffer?: boolean;
+  showInOffers?: boolean;
 }
 
 /**
@@ -87,6 +89,8 @@ export const createOffer = async (
     maxUsage: data.maxUsage ?? null,
     expiresAt: data.expiresAt ? new Date(data.expiresAt) : null,
     isActive: data.isActive !== false,
+    isBannerOffer: Boolean(data.isBannerOffer),
+    showInOffers: data.showInOffers !== false,
   });
 
   // Broadcast Notification: Notify all customers of this tenant
@@ -208,6 +212,7 @@ export const getCustomerOffersWithEligibility = async (
   const offers = await Coupon.find({
     tenant: tenantId,
     isActive: true,
+    showInOffers: { $ne: false },
     $or: [{ expiresAt: null }, { expiresAt: { $gte: new Date() } }],
   }).sort({ createdAt: -1 });
 

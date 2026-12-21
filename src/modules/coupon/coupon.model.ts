@@ -25,6 +25,8 @@ const couponSchema = new Schema<ICoupon>(
     maxUsage: { type: Number, default: null },           // null = unlimited
     usageCount: { type: Number, default: 0 },
     isActive: { type: Boolean, default: true, index: true },
+    isBannerOffer: { type: Boolean, default: false },
+    showInOffers: { type: Boolean, default: true },
     expiresAt: { type: Date, default: null },
   },
   { timestamps: true }

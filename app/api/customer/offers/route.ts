@@ -3,6 +3,7 @@ import { connectDB } from '@/lib/db';
 import { sendSuccess, sendError } from '@/lib/apiResponse';
 import Tenant from '@/src/modules/tenant/tenant.model';
 import User from '@/src/modules/user/user.model';
+import Coupon from '@/src/modules/coupon/coupon.model';
 import { getCustomerOffersWithEligibility } from '@/src/modules/offer/offer.service';
 
 // GET /api/customer/offers — Fetch offers with customer eligibility
@@ -35,18 +36,24 @@ export const GET = async (req: NextRequest) => {
 
     const offers = await getCustomerOffersWithEligibility(tenant._id, userId || undefined, subtotal);
 
-    // Extract cart discount banners that have an uploaded image to display in home top bar
-    const banners = offers
-      .filter((o) => o.category === 'cart' && Boolean(o.imageUrl))
-      .map((o) => ({
-        _id: o._id,
-        code: o.code,
-        title: o.title,
-        description: o.description,
-        imageUrl: o.imageUrl,
-        value: o.value,
-        type: o.type,
-      }));
+    // Fetch active banner offers (shown on home page regardless of showInOffers)
+    const bannerDocs = await Coupon.find({
+      tenant: tenant._id,
+      isActive: true,
+      isBannerOffer: true,
+      imageUrl: { $nin: ['', null] },
+      $or: [{ expiresAt: null }, { expiresAt: { $gte: new Date() } }],
+    }).sort({ createdAt: -1 });
+
+    const banners = bannerDocs.map((o) => ({
+      _id: o._id,
+      code: o.code,
+      title: o.title,
+      description: o.description,
+      imageUrl: o.imageUrl,
+      value: o.value,
+      type: o.type,
+    }));
 
     return sendSuccess(200, 'Offers fetched', { offers, banners });
   } catch (err: unknown) {

@@ -227,6 +227,8 @@ export interface ICoupon extends Document {
   maxUsage: number | null;
   usageCount: number;
   isActive: boolean;
+  isBannerOffer?: boolean;
+  showInOffers?: boolean;
   expiresAt: Date | null;
   createdAt: Date;
   updatedAt: Date;
