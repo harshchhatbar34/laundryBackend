@@ -21,21 +21,37 @@ export const uploadBase64ToS3 = async (base64Data: string, folder = 'documents')
   try {
     if (!base64Data) return '';
 
+    const ALLOWED_MIME_TYPES = new Set([
+      'image/jpeg',
+      'image/png',
+      'image/webp',
+      'image/gif',
+      'application/pdf',
+    ]);
+    const MAX_BYTES = 5 * 1024 * 1024; // 5 MB
+
     // Check if it's a data URI and extract mime type and base64 string
-    const matches = base64Data.match(/^data:([A-Za-z-+\/]+);base64,(.+)$/);
+    const matches = base64Data.match(/^data:([A-Za-z0-9-+\/]+);base64,(.+)$/);
     
     let buffer: Buffer;
-    let contentType = 'application/octet-stream';
-    let extension = '';
+    let contentType = 'image/jpeg';
+    let extension = 'jpg';
 
     if (matches && matches.length === 3) {
-      contentType = matches[1];
+      contentType = matches[1].toLowerCase();
+      if (!ALLOWED_MIME_TYPES.has(contentType)) {
+        throw new Error(`Unsupported file type: ${contentType}`);
+      }
       buffer = Buffer.from(matches[2], 'base64');
       extension = contentType.split('/')[1] || '';
       if (extension === 'jpeg') extension = 'jpg';
     } else {
-      // Assume raw base64 if no data URI prefix
+      // Assume raw base64 image if no data URI prefix
       buffer = Buffer.from(base64Data, 'base64');
+    }
+
+    if (buffer.length > MAX_BYTES) {
+      throw new Error('File exceeds maximum allowed size (5MB)');
     }
 
     const fileName = `${folder}/${randomUUID()}${extension ? `.${extension}` : ''}`;

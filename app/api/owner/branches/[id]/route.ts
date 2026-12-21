@@ -3,6 +3,7 @@ import { connectDB } from '@/lib/db';
 import { sendSuccess, sendError } from '@/lib/apiResponse';
 import { withRole } from '@/lib/auth';
 import { updateBranch } from '@/src/modules/branch/branch.service';
+import { parseBody, branchUpdateSchema } from '@/lib/validation';
 import type { AuthContext } from '@/types';
 
 // GET /api/owner/branches/[id] — get single branch
@@ -25,7 +26,7 @@ export const PATCH = withRole('owner')(async (req: NextRequest, ctx: AuthContext
   try {
     await connectDB();
     const branchId = (await Promise.resolve(ctx.params))?.id || req.nextUrl?.pathname?.split('/')?.filter(Boolean)?.pop() || ctx.params?.id;
-    const body = await req.json();
+    const body = parseBody(branchUpdateSchema, await req.json());
     let branch;
     if (Array.isArray(body.disabledItems)) {
       const { updateBranchDisabledItems } = await import('@/src/modules/branch/branch.service');

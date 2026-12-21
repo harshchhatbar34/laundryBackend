@@ -9,15 +9,16 @@ import { sendWelcomeEmail, sendPasswordResetEmail, sendOtpEmail } from '../../li
 import { creditWallet } from '../wallet/wallet.service';
 import { createNotification } from '../notification/notification.service';
 import { logger } from '@/lib/logger';
+import { checkRateLimit } from '@/lib/security';
 
 const generateToken = (userId: string, role: UserRole) => {
   const options: SignOptions = { expiresIn: (process.env.JWT_EXPIRES_IN || '30d') as SignOptions['expiresIn'] };
   return jwt.sign({ id: userId, role }, process.env.JWT_SECRET as string, options);
 };
 
-/** Generate a random 6-digit OTP string */
+/** Generate a cryptographically random 6-digit OTP string */
 const generateOtp = (): string => {
-  return Math.floor(100000 + Math.random() * 900000).toString();
+  return crypto.randomInt(100000, 1000000).toString();
 };
 
 /** SHA-256 hash an OTP for safe storage */
@@ -38,7 +39,11 @@ export const registerCustomer = async (body: {
   mobileNumber?: string;
   referralCode?: string;
 }) => {
-  const { name, email, password, tenantCode, mobileNumber, referralCode } = body;
+  const { name, password, tenantCode, mobileNumber, referralCode } = body;
+  if (typeof body.email !== 'string' || typeof password !== 'string') {
+    throw Object.assign(new Error('Valid email and password are required.'), { statusCode: 400 });
+  }
+  const email = body.email.toLowerCase().trim();
 
   // Validate tenant code if provided
   let tenant = null;
@@ -61,27 +66,15 @@ export const registerCustomer = async (body: {
   const existing = await User.findOne({ email });
   if (existing) {
     if (!existing.isEmailVerified) {
-      // User registered previously but hasn't verified OTP yet — update all fields with latest data
-      const hashedPassword = await bcrypt.hash(password, 10);
+      // Do not overwrite existing unverified account's password/phone; only issue a fresh OTP
       const otp = generateOtp();
-
-      existing.name = name;
-      existing.password = hashedPassword;
-      existing.mobileNumber = mobileNumber || null;
-      existing.tenantId = tenant ? tenant._id : null;
-      if (!existing.referralCode) {
-        existing.referralCode = await generateReferralCode();
-      }
-      if (referrer && !existing.referredBy) {
-        existing.referredBy = referrer._id;
-      }
       existing.otpCode = hashOtp(otp);
       existing.otpExpiry = new Date(Date.now() + 10 * 60 * 1000); // 10 min
       await existing.save();
 
-      logger.info(`[AUTH_REG] ♻️ Updating unverified account & sending OTP → to=${email} name="${name}" otp=${otp}`);
+      logger.info(`[AUTH_REG] ♻️ Re-issuing OTP for unverified account → to=${email}`);
       try {
-        const sent = await sendOtpEmail(email, name, otp);
+        const sent = await sendOtpEmail(existing.email, existing.name, otp);
         if (sent) {
           logger.info(`[AUTH_REG] ✅ OTP email delivered successfully → to=${email}`);
         } else {
@@ -91,7 +84,7 @@ export const registerCustomer = async (body: {
         logger.error(`[AUTH_REG] ❌ OTP email error → to=${email}`, err);
       }
 
-      return { userId: String(existing._id), email };
+      return { userId: String(existing._id), email: existing.email };
     }
     throw Object.assign(new Error('Email is already in use.'), { statusCode: 409 });
   }
@@ -114,7 +107,7 @@ export const registerCustomer = async (body: {
     otpExpiry: new Date(Date.now() + 10 * 60 * 1000), // 10 minutes
   });
 
-  logger.info(`[AUTH_REG] ✉️ Sending OTP → to=${email} name="${name}" otp=${otp}`);
+  logger.info(`[AUTH_REG] ✉️ Sending OTP → to=${email}`);
   try {
     const sent = await sendOtpEmail(email, name, otp);
     if (sent) {
@@ -134,6 +127,9 @@ export const registerCustomer = async (body: {
  * On success: marks user verified, sends welcome email, returns JWT.
  */
 export const verifyOtpService = async (userId: string, otp: string) => {
+  if (!checkRateLimit(`otp:${userId}`, 5, 10 * 60 * 1000)) {
+    throw Object.assign(new Error('Too many OTP attempts. Please request a new OTP later.'), { statusCode: 429 });
+  }
   const user = await User.findById(userId);
   if (!user) {
     throw Object.assign(new Error('User not found.'), { statusCode: 404 });
@@ -208,6 +204,9 @@ export const verifyOtpService = async (userId: string, otp: string) => {
  * Resend OTP to a user who has not yet verified their email.
  */
 export const resendOtpService = async (userId: string) => {
+  if (!checkRateLimit(`resend:${userId}`, 3, 10 * 60 * 1000)) {
+    throw Object.assign(new Error('Too many OTP requests. Please wait before trying again.'), { statusCode: 429 });
+  }
   const user = await User.findById(userId);
   if (!user) {
     throw Object.assign(new Error('User not found.'), { statusCode: 404 });
@@ -221,7 +220,7 @@ export const resendOtpService = async (userId: string) => {
   user.otpExpiry = new Date(Date.now() + 10 * 60 * 1000);
   await user.save();
 
-  logger.info(`[AUTH_OTP] ♻️ Resend OTP → to=${user.email} otp=${otp}`);
+  logger.info(`[AUTH_OTP] ♻️ Resend OTP → to=${user.email}`);
   try {
     const sent = await sendOtpEmail(user.email, user.name, otp);
     if (sent) {
@@ -240,7 +239,13 @@ export const resendOtpService = async (userId: string) => {
  * Login for all roles.
  */
 export const loginService = async (email: string, password: string) => {
+  if (typeof email !== 'string' || typeof password !== 'string') {
+    throw Object.assign(new Error('Invalid email or password.'), { statusCode: 400 });
+  }
   const normalizedEmail = email.toLowerCase().trim();
+  if (!checkRateLimit(`login:${normalizedEmail}`, 10, 15 * 60 * 1000)) {
+    throw Object.assign(new Error('Too many login attempts. Please try again later.'), { statusCode: 429 });
+  }
   const user = await User.findOne({ email: normalizedEmail });
   if (!user) {
     throw Object.assign(new Error('Invalid email or password.'), { statusCode: 401 });
@@ -267,11 +272,18 @@ export const loginService = async (email: string, password: string) => {
  * Forgot password.
  */
 export const forgotPasswordService = async (email: string) => {
+  if (typeof email !== 'string') {
+    throw Object.assign(new Error('Valid email is required.'), { statusCode: 400 });
+  }
   const lowercaseEmail = email.toLowerCase().trim();
+  if (!checkRateLimit(`forgot:${lowercaseEmail}`, 5, 15 * 60 * 1000)) {
+    throw Object.assign(new Error('Too many password reset requests. Please try again later.'), { statusCode: 429 });
+  }
   const user = await User.findOne({ email: lowercaseEmail });
   if (!user) {
     logger.warn(`[FORGOT_PASSWORD] Non-existent email request: email=${lowercaseEmail}`);
-    throw Object.assign(new Error('This email address is not registered.'), { statusCode: 404 });
+    // Return generic success to prevent email enumeration
+    return { message: 'If that email is registered, a password reset link has been sent.' };
   }
 
   const rawToken = crypto.randomBytes(32).toString('hex');
@@ -295,20 +307,17 @@ export const forgotPasswordService = async (email: string) => {
  * Reset password.
  */
 export const resetPasswordService = async (rawToken: string, newPassword: string) => {
-  if (!rawToken || !rawToken.trim()) {
+  if (typeof rawToken !== 'string' || !rawToken.trim()) {
     throw Object.assign(new Error('Token is required.'), { statusCode: 400 });
   }
-  if (!newPassword || newPassword.length < 8) {
+  if (typeof newPassword !== 'string' || newPassword.length < 8) {
     throw Object.assign(new Error('Password must be at least 8 characters long.'), { statusCode: 400 });
   }
   const cleanToken = rawToken.trim();
   const hashedToken = crypto.createHash('sha256').update(cleanToken).digest('hex');
 
   const user = await User.findOne({
-    $or: [
-      { resetPasswordToken: cleanToken },
-      { resetPasswordToken: hashedToken }
-    ],
+    resetPasswordToken: hashedToken,
     resetPasswordTokenExpiry: { $gt: new Date() },
   });
 

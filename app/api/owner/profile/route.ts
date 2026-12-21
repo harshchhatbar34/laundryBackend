@@ -22,6 +22,7 @@ export const GET = withRole('owner')(async (_req: NextRequest, ctx: AuthContext)
       referralOrderCommissionPercent: tenant.referralOrderCommissionPercent ?? 1,
       deliveryEnabled: Boolean(tenant.deliveryEnabled),
       deliveryRanges: tenant.deliveryRanges ?? [],
+      supportSettings: tenant.supportSettings ?? {},
     });
   } catch (err: unknown) {
     const e = err as { message?: string; statusCode?: number };
@@ -57,6 +58,18 @@ export const PATCH = withRole('owner')(async (req: NextRequest, ctx: AuthContext
     if (body.deliveryRanges !== undefined) {
       allowedFields.deliveryRanges = validateDeliveryRanges(body.deliveryRanges);
     }
+    if (body.supportSettings && typeof body.supportSettings === 'object') {
+      const s = body.supportSettings as Record<string, unknown>;
+      allowedFields.supportSettings = {
+        phone: typeof s.phone === 'string' ? s.phone.trim() : '',
+        whatsapp: typeof s.whatsapp === 'string' ? s.whatsapp.trim() : '',
+        email: typeof s.email === 'string' ? s.email.trim() : '',
+        faqs: typeof s.faqs === 'string' ? s.faqs.trim() : '',
+        aboutUs: typeof s.aboutUs === 'string' ? s.aboutUs.trim() : '',
+        termsAndConditions: typeof s.termsAndConditions === 'string' ? s.termsAndConditions.trim() : '',
+        privacyPolicy: typeof s.privacyPolicy === 'string' ? s.privacyPolicy.trim() : '',
+      };
+    }
 
     if (Object.keys(allowedFields).length === 0) {
       return sendError(400, 'No valid fields to update');
@@ -78,6 +91,7 @@ export const PATCH = withRole('owner')(async (req: NextRequest, ctx: AuthContext
       referralOrderCommissionPercent: tenant.referralOrderCommissionPercent ?? 1,
       deliveryEnabled: Boolean(tenant.deliveryEnabled),
       deliveryRanges: tenant.deliveryRanges ?? [],
+      supportSettings: tenant.supportSettings ?? {},
     });
   } catch (err: unknown) {
     const e = err as { message?: string; statusCode?: number };

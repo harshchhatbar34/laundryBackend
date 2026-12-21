@@ -1,12 +1,12 @@
 import { NextRequest } from 'next/server';
 import { connectDB } from '@/lib/db';
 import { sendSuccess, sendError } from '@/lib/apiResponse';
-import { withAuth } from '@/lib/auth';
+import { withRole } from '@/lib/auth';
 import { submitRating } from '@/src/modules/rating/rating.service';
 import type { AuthContext } from '@/types';
 
 // POST /api/ratings — submit rating after delivery
-export const POST = withAuth(async (req: NextRequest, ctx: AuthContext) => {
+export const POST = withRole('customer')(async (req: NextRequest, ctx: AuthContext) => {
   try {
     await connectDB();
     const body = await req.json();

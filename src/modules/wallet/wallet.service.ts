@@ -47,28 +47,27 @@ export const debitWallet = async (
 ) => {
   if (amount <= 0) return null;
 
-  const user = await User.findById(userId);
-  if (!user) return null;
+  // Atomic conditional decrement prevents concurrent double-spend
+  const updatedUser = await User.findOneAndUpdate(
+    { _id: userId, walletBalance: { $gte: amount } },
+    { $inc: { walletBalance: -amount } },
+    { new: true }
+  );
+  if (!updatedUser) return null;
 
-  const currentBalance = user.walletBalance || 0;
-  const deduction = Math.min(currentBalance, amount);
-  if (deduction <= 0) return null;
-
-  const newBalance = Math.max(0, currentBalance - deduction);
-  user.walletBalance = newBalance;
-  await user.save();
+  const newBalance = updatedUser.walletBalance ?? 0;
 
   const transaction = await WalletTransaction.create({
-    user: user._id,
+    user: updatedUser._id,
     type: 'debit',
-    amount: deduction,
+    amount,
     reason,
     order: opts.order ? new Types.ObjectId(opts.order) : null,
     description: opts.description,
     balanceAfter: newBalance,
   });
 
-  return { transaction, deducted: deduction };
+  return { transaction, deducted: amount };
 };
 
 export const getWalletDetails = async (userId: Types.ObjectId | string) => {

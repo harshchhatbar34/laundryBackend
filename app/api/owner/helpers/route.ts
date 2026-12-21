@@ -3,6 +3,7 @@ import { connectDB } from '@/lib/db';
 import { sendSuccess, sendError } from '@/lib/apiResponse';
 import { withRole } from '@/lib/auth';
 import { getHelpersByOwner, createHelper, toggleHelperActive } from '@/src/modules/admin/admin.service';
+import { parseBody, createHelperSchema, toggleHelperSchema } from '@/lib/validation';
 import type { AuthContext } from '@/types';
 
 // GET /api/owner/helpers
@@ -27,11 +28,7 @@ export const GET = withRole('owner')(async (req: NextRequest, ctx: AuthContext) 
 export const POST = withRole('owner')(async (req: NextRequest, ctx: AuthContext) => {
   try {
     await connectDB();
-    const body = await req.json();
-
-    if (!body.name || !body.email || !body.password) {
-      return sendError(400, 'name, email, and password are required');
-    }
+    const body = parseBody(createHelperSchema, await req.json());
 
     const helper = await createHelper(ctx.user._id, body);
     return sendSuccess(201, 'Helper account created', { helper });
@@ -45,10 +42,7 @@ export const POST = withRole('owner')(async (req: NextRequest, ctx: AuthContext)
 export const PATCH = withRole('owner')(async (req: NextRequest, _ctx: AuthContext) => {
   try {
     await connectDB();
-    const { helperId, isActive } = await req.json();
-    if (!helperId || typeof isActive !== 'boolean') {
-      return sendError(400, 'helperId and isActive are required');
-    }
+    const { helperId, isActive } = parseBody(toggleHelperSchema, await req.json());
     const helper = await toggleHelperActive(helperId, isActive);
     return sendSuccess(200, 'Helper status updated', { helper });
   } catch (err: unknown) {

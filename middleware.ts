@@ -11,7 +11,6 @@ const PUBLIC_ROUTES = [
   '/api/auth/reset-password',
   '/api/auth/set-password',
   '/api/admin-auth/login',
-  '/api/debug-log',
 ];
 
 // ─── Admin public pages (no cookie required) ─────────────────────────────────
@@ -29,12 +28,25 @@ function isAdminPublicPage(pathname: string): boolean {
 // ─── Helper: CORS headers ─────────────────────────────────────────────────────
 function applyCorsHeaders(response: NextResponse, req?: NextRequest): NextResponse {
   const requestOrigin = req?.headers.get('origin');
-  // Reflect origin when present to satisfy Access-Control-Allow-Credentials, fallback to '*'
-  const allowedOrigin = requestOrigin || '*';
-  response.headers.set('Access-Control-Allow-Origin', allowedOrigin);
-  response.headers.set('Access-Control-Allow-Credentials', 'true');
+  const allowlist = (process.env.ALLOWED_ORIGINS || '')
+    .split(',')
+    .map((o) => o.trim())
+    .filter(Boolean);
+
+  if (requestOrigin && allowlist.includes(requestOrigin)) {
+    response.headers.set('Access-Control-Allow-Origin', requestOrigin);
+    response.headers.set('Access-Control-Allow-Credentials', 'true');
+    response.headers.set('Vary', 'Origin');
+  } else if (allowlist.length === 0) {
+    // ponytail: no ALLOWED_ORIGINS configured — allow '*' without credentials for mobile/local dev
+    response.headers.set('Access-Control-Allow-Origin', '*');
+  }
+
   response.headers.set('Access-Control-Allow-Methods', 'GET, POST, PUT, DELETE, PATCH, OPTIONS');
   response.headers.set('Access-Control-Allow-Headers', 'Content-Type, Authorization, X-Requested-With, X-Tenant-Code');
+  response.headers.set('X-Content-Type-Options', 'nosniff');
+  response.headers.set('X-Frame-Options', 'DENY');
+  response.headers.set('Referrer-Policy', 'strict-origin-when-cross-origin');
   return response;
 }
 

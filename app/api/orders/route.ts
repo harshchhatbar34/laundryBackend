@@ -1,7 +1,7 @@
 import { NextRequest } from 'next/server';
 import { connectDB } from '@/lib/db';
 import { sendSuccess, sendError, sendPaginated } from '@/lib/apiResponse';
-import { withAuth } from '@/lib/auth';
+import { withAuth, withRole } from '@/lib/auth';
 import { createOrder, getCustomerOrders } from '@/src/modules/order/order.service';
 import User from '@/src/modules/user/user.model';
 import type { AuthContext } from '@/types';
@@ -12,8 +12,8 @@ export const GET = withAuth(async (req: NextRequest, ctx: AuthContext) => {
     await connectDB();
     const url = new URL(req.url);
     const result = await getCustomerOrders(ctx.user._id, {
-      page: Number(url.searchParams.get('page')) || 1,
-      limit: Number(url.searchParams.get('limit')) || 10,
+      page: Math.max(1, Number(url.searchParams.get('page')) || 1),
+      limit: Math.min(100, Math.max(1, Number(url.searchParams.get('limit')) || 10)),
       status: url.searchParams.get('status') ?? undefined,
     });
     return sendPaginated('Orders fetched', result.orders, {
@@ -29,7 +29,7 @@ export const GET = withAuth(async (req: NextRequest, ctx: AuthContext) => {
 });
 
 // POST /api/orders — place a new order
-export const POST = withAuth(async (req: NextRequest, ctx: AuthContext) => {
+export const POST = withRole('customer')(async (req: NextRequest, ctx: AuthContext) => {
   try {
     await connectDB();
     const body = await req.json();

@@ -213,6 +213,7 @@ export const createOwner = async (data: {
   }
 
   const setupToken = crypto.randomBytes(32).toString('hex');
+  const hashedSetupToken = crypto.createHash('sha256').update(setupToken).digest('hex');
   const tempPassword = crypto.randomBytes(16).toString('hex');
   const hashed = await bcrypt.hash(tempPassword, 10);
 
@@ -223,7 +224,7 @@ export const createOwner = async (data: {
     photo: photoUrl,
     password: hashed,
     role: 'owner',
-    resetPasswordToken: setupToken,
+    resetPasswordToken: hashedSetupToken,
     resetPasswordTokenExpiry: new Date(Date.now() + 7 * 24 * 60 * 60 * 1000), // 7 days
   });
 

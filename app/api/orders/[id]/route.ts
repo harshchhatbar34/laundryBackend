@@ -1,7 +1,7 @@
 import { NextRequest } from 'next/server';
 import { connectDB } from '@/lib/db';
 import { sendSuccess, sendError } from '@/lib/apiResponse';
-import { withAuth } from '@/lib/auth';
+import { withAuth, withRole } from '@/lib/auth';
 import { getOrderById, cancelOrder, confirmOrderBill } from '@/src/modules/order/order.service';
 import Tenant from '@/src/modules/tenant/tenant.model';
 import type { AuthContext } from '@/types';
@@ -46,7 +46,7 @@ export const GET = withAuth(async (_req: NextRequest, ctx: AuthContext & { param
 });
 
 // PATCH /api/orders/[id] — cancel order or confirm bill (customer)
-export const PATCH = withAuth(async (req: NextRequest, ctx: AuthContext & { params: { id: string } }) => {
+export const PATCH = withRole('customer')(async (req: NextRequest, ctx: AuthContext & { params: { id: string } }) => {
   try {
     await connectDB();
     const body = await req.json();

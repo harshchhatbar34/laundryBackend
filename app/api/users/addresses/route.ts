@@ -3,6 +3,7 @@ import { connectDB } from '@/lib/db';
 import { sendSuccess, sendError } from '@/lib/apiResponse';
 import { withAuth } from '@/lib/auth';
 import { getAddresses, addAddress } from '@/src/modules/user/user.service';
+import { parseBody, addressSchema } from '@/lib/validation';
 import type { AuthContext } from '@/types';
 
 // GET /api/users/addresses
@@ -21,11 +22,7 @@ export const GET = withAuth(async (_req: NextRequest, ctx: AuthContext) => {
 export const POST = withAuth(async (req: NextRequest, ctx: AuthContext) => {
   try {
     await connectDB();
-    const body = await req.json();
-
-    if (!body.addressLine1 || !body.city || !body.state || !body.pincode || !body.location?.coordinates) {
-      return sendError(400, 'addressLine1, city, state, pincode, and location.coordinates are required');
-    }
+    const body = parseBody(addressSchema, await req.json());
 
     const address = await addAddress(ctx.user._id, body);
     return sendSuccess(201, 'Address added', { address });

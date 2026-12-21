@@ -43,7 +43,8 @@ export const PATCH = withRole('helper', 'owner')(async (req: NextRequest, ctx: A
         ctx.user._id,
         body.status as OrderStatus,
         body.note,
-        ctx.user.role
+        ctx.user.role,
+        { pickupRemark: body.pickupRemark, pickupImages: body.pickupImages }
       );
       return sendSuccess(200, 'Order status updated', { order });
     }

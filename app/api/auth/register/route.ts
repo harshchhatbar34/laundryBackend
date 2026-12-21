@@ -1,18 +1,17 @@
 import { NextRequest } from 'next/server';
 import { connectDB } from '@/lib/db';
 import { sendSuccess, sendError } from '@/lib/apiResponse';
-import { registerCustomer, loginService } from '@/src/modules/auth/auth.service';
+import { registerCustomer } from '@/src/modules/auth/auth.service';
+import { parseBody, registerSchema } from '@/lib/validation';
 
 // POST /api/auth/register
 export async function POST(req: NextRequest) {
   try {
     await connectDB();
-    const body = await req.json();
-    const { name, email, password, tenantCode, mobileNumber, referralCode } = body;
-
-    if (!name || !email || !password) {
-      return sendError(400, 'name, email, and password are required');
-    }
+    const { name, email, password, tenantCode, mobileNumber, referralCode } = parseBody(
+      registerSchema,
+      await req.json()
+    );
 
     const result = await registerCustomer({ name, email, password, tenantCode, mobileNumber, referralCode });
     return sendSuccess(201, 'Account created successfully', result);

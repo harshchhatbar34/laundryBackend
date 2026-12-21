@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { connectDB } from '@/lib/db';
 import { sendError } from '@/lib/apiResponse';
 import { withRole } from '@/lib/auth';
+import { sanitizeCsvCell } from '@/lib/security';
 import type { AuthContext } from '@/types';
 import { listSubscriptions } from '@/src/modules/subscription/subscription.service';
 import * as XLSX from 'xlsx';
@@ -23,15 +24,15 @@ export const GET = withRole('superadmin')(async (req: NextRequest, _ctx: AuthCon
     });
 
     const rows = records.map((r: any) => ({
-      'Owner Name':        r.ownerName,
-      'Laundry Name':      r.laundryName,
-      'Tenant Code':       r.tenantCode,
+      'Owner Name':        sanitizeCsvCell(r.ownerName),
+      'Laundry Name':      sanitizeCsvCell(r.laundryName),
+      'Tenant Code':       sanitizeCsvCell(r.tenantCode),
       'Subscription Type': r.subscriptionType.charAt(0).toUpperCase() + r.subscriptionType.slice(1),
       'Amount (₹)':        r.amount,
       'Start Date':        new Date(r.startDate).toLocaleDateString('en-IN'),
       'Due Date':          new Date(r.dueDate).toLocaleDateString('en-IN'),
       'Status':            r.status.charAt(0).toUpperCase() + r.status.slice(1),
-      'Notes':             r.notes ?? '',
+      'Notes':             sanitizeCsvCell(r.notes ?? ''),
     }));
 
     const ws = XLSX.utils.json_to_sheet(rows);

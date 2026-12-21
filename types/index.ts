@@ -112,6 +112,15 @@ export interface ITenant extends Document {
   deliveryEnabled?: boolean;
   deliveryRanges?: IDeliveryRange[];
   closingNotice?: IClosingNotice;
+  supportSettings?: {
+    phone?: string;
+    whatsapp?: string;
+    email?: string;
+    faqs?: string;
+    aboutUs?: string;
+    termsAndConditions?: string;
+    privacyPolicy?: string;
+  };
   isActive: boolean;
   createdAt: Date;
   updatedAt: Date;
@@ -161,6 +170,7 @@ export interface IService extends Document {
   _id: Types.ObjectId;
   tenant: Types.ObjectId;  // ref Tenant
   name: string;            // e.g. "Wash", "Dry Clean", "Iron"
+  category?: string;       // e.g. "Wash & Fold", "Dry Clean"
   description: string;
   icon: string;            // emoji or icon key
   imageUrl?: string;       // S3 hosted service image URL
@@ -284,6 +294,8 @@ export interface IOrder extends Document {
   };
   billUpdated: boolean;             // true after helper updates bill at pickup
   billConfirmed: boolean;           // true after customer confirms updated bill
+  pickupRemark?: string;
+  pickupImages?: string[];
   paymentMethod: PaymentMethod;
   paymentStatus: PaymentStatus;
   notes: string;

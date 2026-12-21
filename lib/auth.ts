@@ -41,6 +41,9 @@ export function withAuth<Ctx extends AuthContext = AuthContext>(handler: RouteHa
     }
 
     const resolvedParams = rawCtx?.params instanceof Promise ? await rawCtx.params : rawCtx?.params;
+    if (resolvedParams?.id && typeof resolvedParams.id === 'string' && !mongoose.isValidObjectId(resolvedParams.id)) {
+      return sendError(400, 'Invalid ID format');
+    }
     const authedCtx = { ...(rawCtx || {}), params: resolvedParams, user } as unknown as Ctx;
 
     try {
@@ -48,7 +51,12 @@ export function withAuth<Ctx extends AuthContext = AuthContext>(handler: RouteHa
     } catch (err: unknown) {
       const error = err as { message?: string; statusCode?: number };
       console.error('[Handler Error]', error);
-      return sendError(error.statusCode ?? 500, error.message ?? 'Internal Server Error');
+      const status = error.statusCode ?? 500;
+      const safeMessage =
+        status >= 500 && process.env.NODE_ENV === 'production'
+          ? 'Internal Server Error'
+          : error.message ?? 'Internal Server Error';
+      return sendError(status, safeMessage);
     }
   };
 }

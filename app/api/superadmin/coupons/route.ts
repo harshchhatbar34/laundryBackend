@@ -3,6 +3,7 @@ import { connectDB } from '@/lib/db';
 import { sendSuccess, sendError } from '@/lib/apiResponse';
 import { withRole } from '@/lib/auth';
 import { getAllCoupons, createCoupon, updateCoupon, deleteCoupon } from '@/src/modules/coupon/coupon.service';
+import { parseBody, couponCreateSchema, couponUpdateSchema } from '@/lib/validation';
 import type { AuthContext } from '@/types';
 
 // GET /api/superadmin/coupons
@@ -21,10 +22,7 @@ export const GET = withRole('superadmin')(async (_req: NextRequest, _ctx: AuthCo
 export const POST = withRole('superadmin')(async (req: NextRequest, _ctx: AuthContext) => {
   try {
     await connectDB();
-    const body = await req.json();
-    if (!body.code || !body.type || body.value == null) {
-      return sendError(400, 'code, type, and value are required');
-    }
+    const body = parseBody(couponCreateSchema, await req.json());
     const coupon = await createCoupon(body);
     return sendSuccess(201, 'Coupon created', { coupon });
   } catch (err: unknown) {
@@ -37,8 +35,7 @@ export const POST = withRole('superadmin')(async (req: NextRequest, _ctx: AuthCo
 export const PATCH = withRole('superadmin')(async (req: NextRequest, _ctx: AuthContext) => {
   try {
     await connectDB();
-    const { id, data } = await req.json();
-    if (!id) return sendError(400, 'id is required');
+    const { id, data } = parseBody(couponUpdateSchema, await req.json());
     const coupon = await updateCoupon(id, data);
     return sendSuccess(200, 'Coupon updated', { coupon });
   } catch (err: unknown) {

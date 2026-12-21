@@ -10,6 +10,7 @@ import Branch from '../branch/branch.model';
 import { calculateDeliveryCharge, haversineKm } from '@/lib/delivery';
 import { creditWallet, debitWallet } from '../wallet/wallet.service';
 import { createNotification } from '../notification/notification.service';
+import { uploadBase64ToS3 } from '../../lib/s3';
 import mongoose, { type Types } from 'mongoose';
 import type { OrderStatus } from '@/types';
 
@@ -235,15 +236,33 @@ export const createOrder = async (
   });
 
   if (walletDiscount > 0) {
-    await debitWallet(customerId, walletDiscount, 'order_payment', {
+    const debited = await debitWallet(customerId, walletDiscount, 'order_payment', {
       order: order._id,
       description: `Applied ₹${walletDiscount} wallet credit to order #${order.orderNumber}`,
     });
+    if (!debited) {
+      await Order.findByIdAndDelete(order._id);
+      throw Object.assign(new Error('Insufficient wallet balance. Please try again.'), { statusCode: 409 });
+    }
   }
 
   if (couponDoc) {
-    couponDoc.usageCount += 1;
-    await couponDoc.save();
+    const updatedCoupon = await Coupon.findOneAndUpdate(
+      {
+        _id: couponDoc._id,
+        $or: [
+          { maxUsage: null },
+          { maxUsage: { $exists: false } },
+          { $expr: { $lt: ['$usageCount', '$maxUsage'] } },
+        ],
+      },
+      { $inc: { usageCount: 1 } },
+      { new: true }
+    );
+    if (!updatedCoupon) {
+      await Order.findByIdAndDelete(order._id);
+      throw Object.assign(new Error('Coupon usage limit reached.'), { statusCode: 400 });
+    }
   }
 
   // Notify Customer
@@ -554,25 +573,44 @@ export const helperAcceptOrder = async (
   orderId: string,
   helperId: Types.ObjectId | string
 ) => {
-  const order = await Order.findById(orderId);
-  if (!order) throw Object.assign(new Error('Order not found'), { statusCode: 404 });
+  const existing = await Order.findById(orderId);
+  if (!existing) throw Object.assign(new Error('Order not found'), { statusCode: 404 });
 
-  if (!['pending', 'accepted', 'ready'].includes(order.status)) {
+  if (!['pending', 'accepted', 'ready'].includes(existing.status)) {
     throw Object.assign(new Error('This order cannot be accepted at this stage.'), { statusCode: 400 });
   }
 
-  order.helper = helperId as Types.ObjectId;
-  if (order.status === 'pending') {
-    order.status = 'accepted';
-    stampStatusTime(order, 'accepted');
+  const nextStatus = existing.status === 'pending' ? 'accepted' : existing.status;
+  const note = existing.status === 'ready' ? 'Accepted for delivery by helper' : 'Accepted by helper';
+
+  // Atomic claim so two helpers cannot simultaneously accept the same unassigned order
+  const order = await Order.findOneAndUpdate(
+    {
+      _id: orderId,
+      status: { $in: ['pending', 'accepted', 'ready'] },
+      $or: [{ helper: null }, { helper: helperId }],
+    },
+    {
+      $set: {
+        helper: helperId as Types.ObjectId,
+        status: nextStatus,
+        ...(nextStatus === 'accepted' && !existing.acceptedAt ? { acceptedAt: new Date() } : {}),
+      },
+      $push: {
+        timeline: {
+          status: nextStatus,
+          note,
+          updatedBy: helperId as Types.ObjectId,
+          updatedAt: new Date(),
+        },
+      },
+    },
+    { new: true }
+  );
+
+  if (!order) {
+    throw Object.assign(new Error('This order has already been accepted by another helper.'), { statusCode: 409 });
   }
-  order.timeline.push({
-    status: order.status,
-    note: order.status === 'ready' ? 'Accepted for delivery by helper' : 'Accepted by helper',
-    updatedBy: helperId as Types.ObjectId,
-    updatedAt: new Date()
-  });
-  await order.save();
 
   await createNotification(order.customer, {
     title: order.status === 'ready' ? '🛵 Delivery Partner Assigned' : '🧺 Helper Assigned',
@@ -597,7 +635,8 @@ export const helperUpdateOrderStatus = async (
   helperId: Types.ObjectId | string,
   status: OrderStatus,
   note?: string,
-  userRole?: string
+  userRole?: string,
+  pickupData?: { pickupRemark?: string; pickupImages?: string[] }
 ) => {
   if (!HELPER_ALLOWED_STATUSES.includes(status)) {
     throw Object.assign(new Error('Invalid status transition'), { statusCode: 400 });
@@ -606,9 +645,9 @@ export const helperUpdateOrderStatus = async (
   const order = await Order.findById(orderId);
   if (!order) throw Object.assign(new Error('Order not found'), { statusCode: 404 });
 
-  // If calling user is a helper, enforce that they must be the assigned helper for this order
-  if (userRole === 'helper' && order.helper && order.helper.toString() !== helperId.toString()) {
-    throw Object.assign(new Error('Unauthorized: This order is assigned to another helper.'), { statusCode: 403 });
+  // If calling user is a helper, enforce that they are the assigned helper for this order
+  if (userRole === 'helper' && (!order.helper || order.helper.toString() !== helperId.toString())) {
+    throw Object.assign(new Error('Unauthorized: You must accept this order before updating its status.'), { statusCode: 403 });
   }
 
   if (status === 'picked_up') {
@@ -623,6 +662,19 @@ export const helperUpdateOrderStatus = async (
 
   if (status === 'picked_up') {
     order.pickedUpBy = helperId as Types.ObjectId;
+    if (pickupData?.pickupRemark !== undefined) {
+      order.pickupRemark = String(pickupData.pickupRemark).trim().slice(0, 500);
+    }
+    if (Array.isArray(pickupData?.pickupImages) && pickupData.pickupImages.length > 0) {
+      const uploaded = await Promise.all(
+        pickupData.pickupImages.slice(0, 5).map(async (img) => {
+          if (typeof img !== 'string' || !img) return '';
+          if (img.startsWith('http://') || img.startsWith('https://')) return img;
+          return uploadBase64ToS3(img, 'pickups');
+        })
+      );
+      order.pickupImages = uploaded.filter(Boolean);
+    }
   }
 
   if (status === 'ready') {

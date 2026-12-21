@@ -1,5 +1,6 @@
 import nodemailer from 'nodemailer';
 import { logger } from '@/lib/logger';
+import { escapeHtml } from '@/lib/security';
 
 // Initialize the SMTP transporter
 const getEmailUser = () => (process.env.EMAIL_USER || '').trim();
@@ -150,10 +151,12 @@ const wrap = (appName: string, preheader: string, bodyHtml: string): string => `
    1. OTP Email — Email Verification during Registration / Resend
 ───────────────────────────────────────────────────────────────────────────── */
 export const sendOtpEmail = async (to: string, name: string, otp: string): Promise<boolean> => {
-  const appName = getAppName();
+  const appName = escapeHtml(getAppName());
+  const safeName = escapeHtml(name);
+  const safeOtp = escapeHtml(otp);
 
   const body = `
-    <p style="margin:0 0 6px 0;font-family:Arial,Helvetica,sans-serif;font-size:16px;color:#111111;">Dear ${name},</p>
+    <p style="margin:0 0 6px 0;font-family:Arial,Helvetica,sans-serif;font-size:16px;color:#111111;">Dear ${safeName},</p>
 
     <p style="margin:16px 0;font-family:Arial,Helvetica,sans-serif;font-size:15px;color:#333333;line-height:1.6;">
       Your One-Time Password (OTP) for email verification on <strong>${appName}</strong> is:
@@ -163,7 +166,7 @@ export const sendOtpEmail = async (to: string, name: string, otp: string): Promi
     <table width="100%" cellpadding="0" cellspacing="0" border="0" style="margin:24px 0;">
       <tr>
         <td align="center">
-          <p class="otp-code" style="margin:0;font-family:'Courier New',Courier,monospace;font-size:52px;font-weight:900;letter-spacing:14px;color:#1B2B4B;line-height:1.1;">${otp}</p>
+          <p class="otp-code" style="margin:0;font-family:'Courier New',Courier,monospace;font-size:52px;font-weight:900;letter-spacing:14px;color:#1B2B4B;line-height:1.1;">${safeOtp}</p>
           <p style="margin:10px 0 0 0;font-family:Arial,Helvetica,sans-serif;font-size:13px;color:#777777;">This OTP is valid for <strong style="color:#333333;">10 minutes</strong>.</p>
         </td>
       </tr>

@@ -5,6 +5,7 @@ const serviceSchema = new Schema<IService>(
   {
     tenant: { type: Schema.Types.ObjectId, ref: 'Tenant', required: true },
     name: { type: String, required: true, trim: true },
+    category: { type: String, trim: true, default: 'General' },
     description: { type: String, trim: true, default: '' },
     icon: { type: String, default: '👕' },
     imageUrl: { type: String, default: '' },

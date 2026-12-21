@@ -61,6 +61,15 @@ const tenantSchema = new Schema<ITenant>(
       isActive: { type: Boolean, default: false },
       updatedAt: { type: Date, default: Date.now },
     },
+    supportSettings: {
+      phone: { type: String, default: '' },
+      whatsapp: { type: String, default: '' },
+      email: { type: String, default: '' },
+      faqs: { type: String, default: '' },
+      aboutUs: { type: String, default: '' },
+      termsAndConditions: { type: String, default: '' },
+      privacyPolicy: { type: String, default: '' },
+    },
     isActive: { type: Boolean, default: true },
   },
   { timestamps: true }

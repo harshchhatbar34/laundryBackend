@@ -1,13 +1,13 @@
 import { NextRequest } from 'next/server';
 import { connectDB } from '@/lib/db';
 import { sendSuccess, sendError } from '@/lib/apiResponse';
-import { withAuth } from '@/lib/auth';
+import { withRole } from '@/lib/auth';
 import { rescheduleDelivery } from '@/src/modules/order/order.service';
 import type { AuthContext } from '@/types';
 
 // POST /api/orders/[id]/reschedule
 // Called by customer when they were unavailable during delivery (failed_delivery status)
-export const POST = withAuth(async (req: NextRequest, ctx: AuthContext & { params: { id: string } }) => {
+export const POST = withRole('customer')(async (req: NextRequest, ctx: AuthContext & { params: { id: string } }) => {
   try {
     await connectDB();
     const body = await req.json();
