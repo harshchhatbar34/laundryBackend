@@ -17,6 +17,7 @@ export const getFirebaseAdmin = (): admin.app.App => {
 
   let serviceAccount: admin.ServiceAccount;
 
+  
   // 1. Try individual environment variables first (Vercel / production)
   if (process.env.FIREBASE_PROJECT_ID && process.env.FIREBASE_PRIVATE_KEY && process.env.FIREBASE_CLIENT_EMAIL) {
     serviceAccount = {
