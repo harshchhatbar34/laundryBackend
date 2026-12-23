@@ -18,9 +18,9 @@ function ResetPasswordRouterContent() {
 
   const getAppDeepLink = (dev: 'ios' | 'android' | 'desktop', t: string) => {
     if (dev === 'android') {
-      return `intent://set-password?token=${t}#Intent;scheme=laundroflow;package=com.laundroflow.app;end;`;
+      return `intent://set-password?token=${t}#Intent;scheme=washking;package=com.washking.app;end;`;
     }
-    return `laundroflow://set-password?token=${t}`;
+    return `washking://set-password?token=${t}`;
   };
 
   useEffect(() => {
@@ -128,7 +128,7 @@ function ResetPasswordRouterContent() {
           <div className="space-y-4 py-6 text-center">
             <Loader2 className="animate-spin text-cyan-400 mx-auto" size={36} />
             <div>
-              <p className="text-sm font-semibold text-white">Opening LaundroFlow App...</p>
+              <p className="text-sm font-semibold text-white">Opening WashKing App...</p>
               <p className="text-xs text-slate-400 mt-1.5">Redirecting to set your new password inside the app.</p>
             </div>
             <a
@@ -145,7 +145,7 @@ function ResetPasswordRouterContent() {
             </div>
             <h3 className="text-base font-bold text-white">Password Reset Successful!</h3>
             <p className="text-xs text-slate-400 leading-relaxed">
-              Your password has been updated. You can now open the <strong>LaundroFlow</strong> app and log in with your new password.
+              Your password has been updated. You can now open the <strong>WashKing</strong> app and log in with your new password.
             </p>
             <a
               href={appLink}
@@ -161,7 +161,7 @@ function ResetPasswordRouterContent() {
                 href={appLink}
                 className="qwasho-btn-primary w-full justify-center py-2.5 text-xs font-semibold uppercase tracking-wider flex items-center gap-2 mb-2 text-white text-center"
               >
-                <Smartphone size={16} /> Open in LaundroFlow App
+                <Smartphone size={16} /> Open in WashKing App
               </a>
             )}
 

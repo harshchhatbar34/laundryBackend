@@ -31,7 +31,7 @@ function SetPasswordRouterContent() {
     setDevice(currentDevice);
     setStatus('redirecting');
 
-    const deepLink = `laundroflow://set-password?token=${token}`;
+    const deepLink = `washking://set-password?token=${token}`;
     const storeLink = currentDevice === 'ios' ? APP_STORE_URL : PLAY_STORE_URL;
 
     if (currentDevice === 'desktop') {
@@ -63,7 +63,7 @@ function SetPasswordRouterContent() {
 
   const handleManualAppRetry = () => {
     if (token) {
-      window.location.href = `laundroflow://set-password?token=${token}`;
+      window.location.href = `washking://set-password?token=${token}`;
     }
   };
 
@@ -98,7 +98,7 @@ function SetPasswordRouterContent() {
           <div className="space-y-4 py-6">
             <Loader2 className="animate-spin text-cyan-400 mx-auto" size={36} />
             <div>
-              <p className="text-sm font-semibold text-white">Opening LaundroFlow App...</p>
+              <p className="text-sm font-semibold text-white">Opening WashKing App...</p>
               <p className="text-xs text-slate-400 mt-1.5">We are redirecting you to configure your password.</p>
             </div>
           </div>
@@ -112,7 +112,7 @@ function SetPasswordRouterContent() {
               <div className="space-y-4">
                 <h3 className="text-sm font-semibold text-white">Mobile Device Required</h3>
                 <p className="text-xs text-slate-400 leading-relaxed">
-                  Please open this configuration link on your **Android or iOS smartphone** to set up your password inside the <strong>LaundroFlow</strong> app.
+                  Please open this configuration link on your **Android or iOS smartphone** to set up your password inside the <strong>WashKing</strong> app.
                 </p>
                 <div className="pt-2">
                   <span className="text-xs bg-white/5 border border-white/10 px-3 py-1.5 rounded-lg text-slate-300 select-all font-mono break-all block">
@@ -124,7 +124,7 @@ function SetPasswordRouterContent() {
               <div className="space-y-4">
                 <h3 className="text-sm font-semibold text-white">App Not Installed?</h3>
                 <p className="text-xs text-slate-400 leading-relaxed">
-                  If the LaundroFlow app didn't open automatically, you may need to download it from the store first.
+                  If the WashKing app didn't open automatically, you may need to download it from the store first.
                 </p>
 
                 <div className="flex flex-col gap-3 pt-2">
